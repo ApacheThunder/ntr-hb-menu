@@ -1,0 +1,88 @@
+#define ARM9
+#undef ARM7
+
+#include <nds/ndstypes.h>
+#include <nds/dma.h>
+#include <nds/system.h>
+#include <nds/interrupts.h>
+#include <nds/timers.h>
+
+#include <nds/memory.h>
+#include <nds/arm9/video.h>
+#include <nds/arm9/input.h>
+#include <nds/ipc.h>
+
+#include "boot.h"
+
+/*-------------------------------------------------------------------------
+resetMemory2_ARM9
+Clears the ARM9's DMA channels and resets video memory
+Written by Darkain.
+Modified by Chishm:
+ * Changed MultiNDS specific stuff
+--------------------------------------------------------------------------*/
+void __attribute__ ((long_call)) __attribute__((naked)) __attribute__((noreturn)) resetMemory2_ARM9 (void)
+{
+	register int i, reg;
+
+	//clear out ARM9 DMA channels
+	for (i=0; i<4; i++) {
+		DMA_CR(i) = 0;
+		DMA_SRC(i) = 0;
+		DMA_DEST(i) = 0;
+		TIMER_CR(i) = 0;
+		TIMER_DATA(i) = 0;
+		for (reg=0; reg<0x1c; reg+=4)*((vu32*)(0x04004104 + ((i*0x1c)+reg))) = 0;//Reset NDMA.
+	}
+
+	// Clear out FIFO
+	REG_IPC_SYNC = 0;
+	REG_IPC_FIFO_CR = IPC_FIFO_ENABLE | IPC_FIFO_SEND_CLEAR;
+	REG_IPC_FIFO_CR = 0;
+
+	VRAM_CR = (VRAM_CR & 0xFFFF0000) | 0x00008080;
+
+	//set shared ram to ARM7
+	WRAM_CR = 0x03;
+
+	// Return to passme loop
+	*((vu32*)0x02FFFE04) = (u32)0xE59FF018;		// ldr pc, 0x02FFFE24
+	*((vu32*)0x02FFFE24) = (u32)0x02FFFE04;		// Set ARM9 Loop address
+
+	asm volatile(
+		"\tbx %0\n"
+		: : "r" (0x02FFFE04)
+	);
+	while(1);
+}
+
+/*-------------------------------------------------------------------------
+startBinary_ARM9
+Jumps to the ARM9 NDS binary in sync with the display and ARM7
+Written by Darkain.
+Modified by Chishm:
+ * Removed MultiNDS specific stuff
+--------------------------------------------------------------------------*/
+void __attribute__ ((long_call)) __attribute__((noreturn)) __attribute__((naked)) startBinary_ARM9 (void)
+{
+	REG_IME=0;
+	REG_EXMEMCNT = 0xE880;
+	// set ARM9 load address to 0 and wait for it to change again
+	ARM9_START_FLAG = 0;
+	while(REG_VCOUNT!=191);
+	while(REG_VCOUNT==191);
+	while (ARM9_START_FLAG != 1) {
+		unsigned stage = ARM9_START_FLAG;
+		if (stage >= 0x11 && stage <= 0x13) {
+			REG_DISPCNT = MODE_0_2D;
+			REG_DISPCNT_SUB = MODE_0_2D;
+			BG_PALETTE[0] = stage == 0x11 ? RGB15(31, 0, 0) :
+			               stage == 0x12 ? RGB15(31, 31, 0) : RGB15(31, 0, 31);
+			BG_PALETTE_SUB[0] = BG_PALETTE[0];
+			for (;;);
+		}
+	}
+	VoidFn arm9code = *(VoidFn*)(0x2FFFE24);
+	arm9code();
+	while(1);
+}

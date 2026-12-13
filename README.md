@@ -10,12 +10,19 @@ Only R4 and DSTT is setup though currently for some reason the bootloader hangs 
 
 Holding B brings up the file menu instead of autobooting. I setup an autoboot bool in main.cpp that you can set to false and recompile if you want a more generalized normal version of HBMenu that isn't setup to autoboot anything.
 
-## Optional N-Card retail launch build
+## Build and launch
 
-Build with `make XULUMENU_DIR=/path/to/XuluMenu` using a checkout of
-XuluMenu's `ncard-native-retail` branch at `65f3f96` or later.
-The build writes the same image as `HBMenuDeluxe-NCard.nds` and
-`HBMenuDeluxe-NCard.dsi`. Open the `.dsi` from Unlaunch on a DSi
+Run `make` from the repository root to build both variants. The N-Card
+sources are included. Deluxe uses devkitARM with legacy pre-Calico libnds,
+libfat, Maxmod, grit, mmutil, and ndstool.
+
+- `HBMenuDeluxe.nds` and `00000000.app` are standard Deluxe.
+- `HBMenuDeluxe-NCard.dsi` and `HBMenuDeluxe-NCard.nds` are identical images
+  with native N-Card support.
+
+Use `make standard` for standard Deluxe alone.
+
+Open `HBMenuDeluxe-NCard.dsi` from Unlaunch on a DSi
 with an N-Card inserted. Select a DS or DSi-enhanced game on `fat:/`
 and press **A**. The native path applies to N-Cards detected by the
 `DSGB` boot header. The regular HBMenu loader handles homebrew and
