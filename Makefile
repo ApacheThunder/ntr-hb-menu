@@ -8,6 +8,13 @@ endif
 export TARGET := HBMenuDeluxe
 export TOPDIR := $(CURDIR)
 
+# Optional XuluMenu source checkout for N-Card retail launch support.
+ifneq ($(strip $(XULUMENU_DIR)),)
+export XULUMENU_DIR := $(abspath $(XULUMENU_DIR))
+export TARGET := HBMenuDeluxe-NCard
+NATIVE_LOADER := xulu-native-loader
+endif
+
 # GMAE_ICON is the image used to create the game icon, leave blank to use default rule
 GAME_ICON :=
 
@@ -22,12 +29,18 @@ NITRO_FILES :=
 
 include $(DEVKITARM)/ds_rules
 
-.PHONY: data bootloader clean
+.PHONY: data bootloader xulu-native-loader checkarm7 clean
 
 #---------------------------------------------------------------------------------
 # main targets
 #---------------------------------------------------------------------------------
 all: $(TARGET).nds
+ifneq ($(strip $(XULUMENU_DIR)),)
+all: $(TARGET).dsi
+
+$(TARGET).dsi: $(TARGET).nds
+	cp $< $@
+endif
 
 #---------------------------------------------------------------------------------
 checkarm7:
@@ -54,11 +67,15 @@ bootloader: data
 	$(MAKE) -C bootloader LOADBIN=$(TOPDIR)/data/load.bin
 
 #---------------------------------------------------------------------------------
-arm7/$(TARGET).elf:
-	$(MAKE) -C arm7
+xulu-native-loader: data
+	$(MAKE) -C "$(XULUMENU_DIR)" bootloader
+	cmp -s "$(XULUMENU_DIR)/data/load.bin" data/xulu_native.bin || cp "$(XULUMENU_DIR)/data/load.bin" data/xulu_native.bin
+
+arm7/$(TARGET).elf: checkarm7
+	@test -f "$@"
 
 #---------------------------------------------------------------------------------
-arm9/$(TARGET).elf: bootloader
+arm9/$(TARGET).elf: bootloader $(NATIVE_LOADER)
 	$(MAKE) -C arm9
 
 #---------------------------------------------------------------------------------
@@ -67,5 +84,5 @@ clean:
 	$(MAKE) -C arm7 clean
 	$(MAKE) -C bootloader clean
 	rm -rf data
-	rm -f $(TARGET).nds
+	rm -f $(TARGET).nds $(TARGET).dsi
 	rm -f 00000000.app
