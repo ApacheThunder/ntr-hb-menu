@@ -78,6 +78,7 @@ bootloader: data
 
 #---------------------------------------------------------------------------------
 xulu-native-loader: data
+	cp "$(TOPDIR)/vendor/xulumenu/nrio.dldi" "$(TOPDIR)/data/nrio_v2.bin"
 	$(MAKE) -C "$(XULUMENU_DIR)/bootloader" LOADBIN="$(TOPDIR)/data/xulu_native.bin"
 
 arm7/$(TARGET).elf: checkarm7
