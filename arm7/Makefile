@@ -6,6 +6,7 @@ $(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>dev
 endif
 
 include $(DEVKITARM)/ds_rules
+include $(TOPDIR)/ncard.mk
 
 #---------------------------------------------------------------------------------
 # BUILD is the directory where object files & intermediate files will be placed
@@ -14,9 +15,9 @@ include $(DEVKITARM)/ds_rules
 # DATA is a list of directories containing binary files
 # all directories are relative to this makefile
 #---------------------------------------------------------------------------------
-BUILD    := build
+BUILD    := $(if $(XULUMENU_DIR),build-native,build)
 SOURCES  := source include
-INCLUDES := include build
+INCLUDES := include $(BUILD)
 DATA     :=
 
 #---------------------------------------------------------------------------------
@@ -28,6 +29,9 @@ CFLAGS   :=	-g -Wall -O2 \
 			-mcpu=arm7tdmi -mtune=arm7tdmi -fomit-frame-pointer \
 			-ffast-math \
             $(ARCH) $(INCLUDE) -DARM7
+ifneq ($(strip $(XULUMENU_DIR)),)
+CFLAGS += -DXULU_NATIVE_LAUNCH -I$(XULUMENU_DIR)/arm9/source -I$(XULUMENU_DIR)/common
+endif
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH)
 LDFLAGS   = -specs=ds_arm7.specs -g $(ARCH) -Wl,-Map,$(notdir $*).map
@@ -76,7 +80,7 @@ export OFILES_BIN   :=	$(addsuffix .o,$(BINFILES))
 
 export OFILES_SOURCES := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
 
-export OFILES := $(OFILES_BIN) $(OFILES_SOURCES)
+export OFILES := $(OFILES_BIN) $(OFILES_SOURCES) $(XULU_SLOT)
 
 export HFILES := $(addsuffix .h,$(subst .,_,$(BINFILES)))
 

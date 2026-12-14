@@ -6,6 +6,7 @@ $(error "Please set DEVKITARM in your environment. export DEVKITARM=<path to>dev
 endif
 
 include $(DEVKITARM)/ds_rules
+include $(TOPDIR)/ncard.mk
 
 #---------------------------------------------------------------------------------
 # BUILD is the directory where object files & intermediate files will be placed
@@ -15,7 +16,7 @@ include $(DEVKITARM)/ds_rules
 # GRAPHICS is a list of directories containing image files to be converted with grit
 # all directories are relative to this makefile
 #---------------------------------------------------------------------------------
-BUILD		:= build
+BUILD		:= $(if $(XULUMENU_DIR),build-native,build)
 SOURCES		:= source include
 INCLUDES	:= include
 DATA		:= ../data
@@ -34,7 +35,6 @@ CFLAGS	:=	-g -Wall -O2 \
 		$(ARCH)
 
 CFLAGS	+=	$(INCLUDE) -DARM9
-CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
 ASFLAGS  := -g $(ARCH) $(INCLUDE)
 LDFLAGS   = -specs=dsi_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 # LDFLAGS   = -specs=../ds_arm9_hi.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
@@ -50,6 +50,17 @@ LIBS := -lfat -lmm9 -lnds9
 #---------------------------------------------------------------------------------
 LIBDIRS := $(LIBNDS) $(PORTLIBS)
 
+ifneq ($(strip $(XULUMENU_DIR)),)
+CFLAGS += -DXULU_NATIVE_LAUNCH -DXULU_STANDALONE_TWL -I$(XULUMENU_DIR)/arm9/source -I$(XULUMENU_DIR)/common
+LDFLAGS = -specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map) -Wl,-T,../ncard-stack.ld
+export XULU_ARM9 := $(XULUMENU_DIR)/arm9
+export XULU_CORE := twl-launch.o twl-modcrypt.o twl-jump.o retail-header.o
+export XULU_RETAIL := ncard/launch.o ncard/launch-check.o ncard/retail-slot.o ncard/rom-map.o \
+                     ncard/save-files.o ncard/save-record.o ncard/save-session.o \
+                     ncard/save-stripe.o ncard/save-transport.o ncard/save-type.o
+endif
+CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions
+
 #---------------------------------------------------------------------------------
 # no real need to edit anything past this point unless you need to add additional
 # rules for different file extensions
@@ -63,7 +74,7 @@ export AUDIOFILES	:=	$(foreach dir,$(notdir $(wildcard $(MUSIC)/*.*)),$(CURDIR)/
 
 export VPATH := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))\
                 $(foreach dir,$(DATA),$(CURDIR)/$(dir))\
-                $(foreach dir,$(GRAPHICS),$(CURDIR)/$(dir))
+                $(foreach dir,$(GRAPHICS),$(CURDIR)/$(dir)) $(addsuffix /source,$(XULU_ARM9))
 
 export DEPSDIR := $(CURDIR)/$(BUILD)
 
@@ -71,7 +82,13 @@ CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 CPPFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 PNGFILES := $(foreach dir,$(GRAPHICS),$(notdir $(wildcard $(dir)/*.png)))
-BINFILES := $(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.*))) soundbank.bin
+BINFILES := load.bin $(if $(XULUMENU_DIR),xulu_native.bin) soundbank.bin
+
+ifneq ($(strip $(XULUMENU_DIR)),)
+export XULU_NRIO := $(patsubst $(XULU_ARM9)/nrio-driver/%.c,nrio/%.o,\
+    $(wildcard $(XULU_ARM9)/nrio-driver/card/*.c $(XULU_ARM9)/nrio-driver/dldi/*.c \
+               $(XULU_ARM9)/nrio-driver/ftl/*.c $(XULU_ARM9)/nrio-driver/nand/*.c))
+endif
 
 #---------------------------------------------------------------------------------
 # use CXX for linking C++ projects, CC for standard C
@@ -91,7 +108,7 @@ export OFILES_BIN   :=	$(addsuffix .o,$(BINFILES))
 
 export OFILES_SOURCES := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
 
-export OFILES := $(PNGFILES:.png=.o) $(OFILES_BIN) $(OFILES_SOURCES)
+export OFILES := $(PNGFILES:.png=.o) $(OFILES_BIN) $(OFILES_SOURCES) $(XULU_CORE) $(XULU_RETAIL) $(XULU_NRIO) $(XULU_SLOT)
 
 export HFILES := $(PNGFILES:.png=.h) $(addsuffix .h,$(subst .,_,$(BINFILES)))
 
@@ -119,7 +136,27 @@ else
 #---------------------------------------------------------------------------------
 # main targets
 #---------------------------------------------------------------------------------
-$(ARM9ELF) : $(OFILES)
+.DEFAULT_GOAL := $(ARM9ELF)
+
+$(OFILES_SOURCES): $(HFILES)
+audio.o: soundbank.h
+soundbank.h: soundbank.bin
+ifneq ($(strip $(XULUMENU_DIR)),)
+# Match the standalone build's stack usage and Slot-1 polling loops.
+$(XULU_CORE) $(XULU_RETAIL) $(XULU_NRIO) $(XULU_SLOT): private CFLAGS += -Os
+ncard-native.o: xulu_native_bin.h
+ncard/%.o: $(XULU_ARM9)/source/native/%.c
+	@mkdir -p "$(@D)"
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+nrio/%.o: $(XULU_ARM9)/nrio-driver/%.c
+	@mkdir -p "$(@D)"
+	$(CC) $(CFLAGS) -ffreestanding -MMD -MP -c $< -o $@
+
+-include $(XULU_RETAIL:.o=.d) $(XULU_NRIO:.o=.d)
+endif
+
+$(ARM9ELF) : $(OFILES) $(if $(XULUMENU_DIR),../ncard-stack.ld)
 	@echo linking $(notdir $@)
 	@$(LD)  $(LDFLAGS) $(OFILES) $(LIBPATHS) $(LIBS) -o $@
 

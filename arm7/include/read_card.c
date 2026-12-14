@@ -185,8 +185,12 @@ u16 cardInit (sNDSHeaderExt* ndsHeader) {
 
 	// Read the header
 	cardReadHeader((u8*)ndsHeader);
-	// ReadHeader((u8*)headerData);
-	
+#ifdef XULU_NATIVE_LAUNCH
+    // Stop at identification. XuluMenu initializes both CPUs before mounting.
+    if (!memcmp(ndsHeader->gameCode, "DSGB", 4))
+        return ndsHeader->headerCRC16 == swiCRC16(0xffff, ndsHeader, 0x15e) ? ERR_NONE : ERR_HEAD_CRC;
+#endif
+
 	tonccpy(ndsHeader, headerData, 0x200);
 		
 	// Check header CRC

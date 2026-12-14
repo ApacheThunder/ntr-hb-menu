@@ -16,3 +16,6 @@ arm9/build
 bootloader/build
 data
 build
+
+/arm7/build-native/
+/arm9/build-native/

@@ -25,7 +25,11 @@
 #define KEYSIZE 0x1048
 
 DTCM_DATA static u32 keycode [3];
-DTCM_DATA static u32 keybuf [KEYSIZE/sizeof(u32)];
+// Keep the N-Card driver's DTCM workspace clear of the save call stack.
+#ifndef XULU_NATIVE_LAUNCH
+DTCM_DATA
+#endif
+static u32 keybuf [KEYSIZE/sizeof(u32)];
 
 ITCM_CODE void crypt_64bit_up (u32* ptr) {
 	u32 x = ptr[1];

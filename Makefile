@@ -8,6 +8,13 @@ endif
 export TARGET := HBMenuDeluxe
 export TOPDIR := $(CURDIR)
 
+# The default build uses the bundled sources for the N-Card variant.
+ifneq ($(strip $(XULUMENU_DIR)),)
+override export XULUMENU_DIR := $(abspath $(XULUMENU_DIR))
+export TARGET := HBMenuDeluxe-NCard
+NATIVE_LOADER := xulu-native-loader
+endif
+
 # GMAE_ICON is the image used to create the game icon, leave blank to use default rule
 GAME_ICON :=
 
@@ -22,12 +29,26 @@ NITRO_FILES :=
 
 include $(DEVKITARM)/ds_rules
 
-.PHONY: data bootloader clean
+.PHONY: data bootloader xulu-native-loader checkarm7 clean
 
 #---------------------------------------------------------------------------------
 # main targets
 #---------------------------------------------------------------------------------
-all: $(TARGET).nds
+ifeq ($(strip $(XULUMENU_DIR)),)
+.PHONY: standard ncard
+all: standard ncard
+standard: $(TARGET).nds
+
+# Both variants share data/load.bin. Finish the standard build before
+# entering the second build so parallel make cannot race on that file.
+ncard: standard
+	$(MAKE) XULUMENU_DIR="$(TOPDIR)/vendor/xulumenu" all
+else
+all: $(TARGET).dsi
+
+$(TARGET).dsi: $(TARGET).nds
+	cp $< $@
+endif
 
 #---------------------------------------------------------------------------------
 checkarm7:
@@ -43,7 +64,9 @@ $(TARGET).nds : $(NITRO_FILES) arm7/$(TARGET).elf arm9/$(TARGET).elf
 	-g HBDX 01 "HBMENU DX" -z 80040407 -u 00030004 -a 00000138 -p 0001 \
 	-t banner.bin
 	$(_ADDFILES)
+ifeq ($(TARGET),HBMenuDeluxe)
 	@cp $(TARGET).nds 00000000.app
+endif
 
 #	-g HBDX 01 "HBMENU DX" -z 80040407 -u 00030004 -a 00000138 -p 0001 \
 
@@ -54,18 +77,23 @@ bootloader: data
 	$(MAKE) -C bootloader LOADBIN=$(TOPDIR)/data/load.bin
 
 #---------------------------------------------------------------------------------
-arm7/$(TARGET).elf:
-	$(MAKE) -C arm7
+xulu-native-loader: data
+	$(MAKE) -C "$(XULUMENU_DIR)/bootloader" LOADBIN="$(TOPDIR)/data/xulu_native.bin"
+
+arm7/$(TARGET).elf: checkarm7
+	@test -f "$@"
 
 #---------------------------------------------------------------------------------
-arm9/$(TARGET).elf: bootloader
+arm9/$(TARGET).elf: bootloader $(NATIVE_LOADER)
 	$(MAKE) -C arm9
 
 #---------------------------------------------------------------------------------
 clean:
-	$(MAKE) -C arm9 clean
-	$(MAKE) -C arm7 clean
+	$(MAKE) -C arm9 clean TARGET=HBMenuDeluxe BUILD=build
+	$(MAKE) -C arm7 clean TARGET=HBMenuDeluxe BUILD=build
+	$(MAKE) -C arm9 clean TARGET=HBMenuDeluxe-NCard BUILD=build-native
+	$(MAKE) -C arm7 clean TARGET=HBMenuDeluxe-NCard BUILD=build-native
 	$(MAKE) -C bootloader clean
+	$(MAKE) -C vendor/xulumenu/bootloader clean
 	rm -rf data
-	rm -f $(TARGET).nds
-	rm -f 00000000.app
+	rm -f HBMenuDeluxe.nds HBMenuDeluxe-NCard.nds HBMenuDeluxe-NCard.dsi 00000000.app

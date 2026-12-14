@@ -49,6 +49,14 @@
 #define NDS_HEADER_POKEMON	0x02FFF000
 #define TWL_HEADER			0x02FFE000*/
 
+#ifdef XULU_NATIVE_LAUNCH
+#include "retail-header.h"
+#include "twl-launch.h"
+
+static bool nativeNCard;
+static bool ncardDetectedByArm7;
+#endif
+
 using namespace std;
 
 volatile int err = 0;
@@ -126,6 +134,25 @@ int FileBrowser() {
 		if (!argsFillArray(filename, argarray)) {
 			printf("Invalid NDS or arg file selected\n");
 		} else {
+#ifdef XULU_NATIVE_LAUNCH
+            if (nativeNCard && argarray[0].compare(0, 5, "fat:/") == 0) {
+                const XuluNdsKind kind = xuluNdsKind(filename.c_str());
+                if (kind != XULU_NDS_HOMEBREW) {
+                    if (kind == XULU_NDS_TWL_ONLY) puts("DSi-exclusive games are unsupported.");
+                    else {
+                        const bool enhanced = kind == XULU_NDS_TWL_ENHANCED;
+                        puts("Loading...");
+                        swiWaitForVBlank();
+                        xulu_launch_twl(filename.c_str(), enhanced);
+                    }
+                    puts("\nA or B Back");
+                    do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+                    do { swiWaitForVBlank(); scanKeys(); } while (!(keysDown() & (KEY_A | KEY_B)));
+                    do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));
+                    continue;
+                }
+            }
+#endif
 			iprintf("Running %s with %d parameters\n", argarray[0].c_str(), argarray.size());
 			// Make a copy of argarray using C strings, for the sake of runNdsFile
 			vector<const char*> c_args;
@@ -172,6 +199,13 @@ bool InitSlot1DLDI() {
 	sysSetCardOwner(BUS_OWNER_ARM9);
 	
 	if (REG_SCFG_MC == 0x11)return false;
+#ifdef XULU_NATIVE_LAUNCH
+    if (ncardDetectedByArm7) {
+        dldiLoadFromBin(nrio_dldi);
+        nativeNCard = true;
+        return true;
+    }
+#endif
 		
 	sysSetCardOwner (BUS_OWNER_ARM9);
 	
@@ -236,8 +270,12 @@ bool InitSlot1DLDI() {
 		dldiLoadFromBin(scds_dldi);
 		return true;
 	} else if (!memcmp(cartHeader->gameCode, "DSGB", 4)) {
+#ifdef XULU_NATIVE_LAUNCH
+        nativeNCard = true;
+#else
 		InitCartNandReadMode((u32)(*(u32*)(InitialCartHeaderTWL + 0x08)));
 		tonccpy((u8*)0x027FFE00, (u8*)InitialCartHeaderTWL, 0x200);
+#endif
 		dldiLoadFromBin(nrio_dldi);
 		return true;
 	} else if (!memcmp(cartHeader->gameCode, "ASQE", 4)) {
@@ -266,7 +304,10 @@ int main(void) {
 	defaultExceptionHandler();
 		
 	fifoWaitValue32(FIFO_USER_01);
-	
+#ifdef XULU_NATIVE_LAUNCH
+    ncardDetectedByArm7 = fifoGetValue32(FIFO_USER_01) == 2;
+#endif
+
 	u32 currentButton = 0;
 	
 	if (!isDSiMode()) {
@@ -284,7 +325,25 @@ int main(void) {
 	}
 	
 		
-	if (!skipSlot1Init && InitSlot1DLDI())slot1Available = fatMountSimple("fat", dldiGet());
+    if (!skipSlot1Init && InitSlot1DLDI()) {
+#ifdef XULU_NATIVE_LAUNCH
+        if (nativeNCard) {
+            slot1Available = xulu_mount_twl_cart();
+            InitGUI();
+            if (!slot1Available || !xulu_finish_twl_save()) {
+                puts(slot1Available ? "Previous save writeback failed." : xulu_twl_mount_error());
+                puts("B  Continue on SD");
+                do { swiWaitForVBlank(); scanKeys(); } while (!(keysDown() & KEY_B));
+                nativeNCard = false;
+                slot1Available = false;
+                usingSD = true;
+            }
+        } else
+#endif
+        {
+            slot1Available = fatMountSimple("fat", dldiGet());
+        }
+    }
 
 	if (autoBoot && slot1Available) {
 		scanKeys();
