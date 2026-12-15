@@ -10,6 +10,8 @@ extern "C" {
 bool xulu_mount_twl_cart(void);
 bool xulu_finish_twl_save(void);
 const char *xulu_twl_mount_error(void);
+#define XULU_HAS_DS_HOMEBREW 1
+void xulu_launch_twl_homebrew(const char *path);
 void xulu_launch_twl(const char *path, bool enhanced);
 
 #ifdef __cplusplus

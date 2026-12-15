@@ -25,8 +25,10 @@ Use `make standard` for standard Deluxe alone.
 Open `HBMenuDeluxe-NCard.dsi` from Unlaunch on a DSi
 with an N-Card inserted. Select a DS or DSi-enhanced game on `fat:/`
 and press **A**. The native path applies to N-Cards detected by the
-`DSGB` boot header. The regular HBMenu loader handles homebrew and
-other storage. **L** or **R** switches between the N-Card and SD.
+`DSGB` boot header. When you select a DS-only homebrew `.nds` on the N-Card, Deluxe stages
+its ARM9 and ARM7 binaries, applies NRIO V2 in memory when a DLDI slot
+is present and passes the file path to the app. SD files, other carts,
+DSi-capable homebrew and argument files use the regular HBMenu loader. **L** or **R** switches between the N-Card and SD.
 
 The N-Card build writes back pending SRAM before autoboot or browsing.
 DS games use `.SAV`. DSi-enhanced games use XuluMenu's `.dsi.SAV` and

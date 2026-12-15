@@ -53,6 +53,22 @@
 #include "retail-header.h"
 #include "twl-launch.h"
 
+#ifdef XULU_HAS_DS_HOMEBREW
+// Only direct DS homebrew selections use the staged handoff. Leave
+// DSi-capable apps and handlers with extra arguments to Deluxe.
+static bool dsHomebrew(const std::string& name) {
+    const size_t n = name.size();
+    if (n < 4 || strcasecmp(name.c_str() + n - 4, ".nds")) return false;
+    FILE *f = fopen(name.c_str(), "rb");
+    if (!f) return false;
+    unsigned char header[0x13];
+    bool ds = fread(header, 1, sizeof(header), f) == sizeof(header) && header[0x12] == 0;
+    fclose(f);
+    return ds;
+}
+
+#endif
+
 static bool nativeNCard;
 static bool ncardDetectedByArm7;
 #endif
@@ -137,13 +153,22 @@ int FileBrowser() {
 #ifdef XULU_NATIVE_LAUNCH
             if (nativeNCard && argarray[0].compare(0, 5, "fat:/") == 0) {
                 const XuluNdsKind kind = xuluNdsKind(filename.c_str());
-                if (kind != XULU_NDS_HOMEBREW) {
+                const bool homebrew = kind == XULU_NDS_HOMEBREW;
+                bool useNative = !homebrew;
+#ifdef XULU_HAS_DS_HOMEBREW
+                if (homebrew && argarray.size() == 1) useNative = dsHomebrew(filename);
+#endif
+                if (useNative) {
                     if (kind == XULU_NDS_TWL_ONLY) puts("DSi-exclusive games are unsupported.");
                     else {
                         const bool enhanced = kind == XULU_NDS_TWL_ENHANCED;
                         puts("Loading...");
                         swiWaitForVBlank();
-                        xulu_launch_twl(filename.c_str(), enhanced);
+#ifdef XULU_HAS_DS_HOMEBREW
+                        if (homebrew) xulu_launch_twl_homebrew(filename.c_str());
+                        else
+#endif
+                            xulu_launch_twl(filename.c_str(), enhanced);
                     }
                     puts("\nA or B Back");
                     do { swiWaitForVBlank(); scanKeys(); } while (keysHeld() & (KEY_A | KEY_B));

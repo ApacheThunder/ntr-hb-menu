@@ -6,6 +6,40 @@
 #include "twl-launch-ipc.h"
 #include "twl-native-boot.h"
 #include "xulu_native_bin.h"
+#include "nrio_v2_bin.h"
+#include <string.h>
+
+// The bundled NRIO V2 is position-independent apart from its header
+// pointers (FIX_BSS only). Patch the staged RAM image, never the file.
+bool patchStagedHomebrew(u8 *image, u32 size, u32 target)
+{
+    const u8 *driver = nrio_v2_bin;
+    const u32 span = 1u << 14;
+    if (nrio_v2_bin_size < 128 || nrio_v2_bin_size > span ||
+        driver[13] != 14 || driver[14] != 8) return false;
+    const u32 base = xulu_twl_word(driver + 0x40);
+    if (xulu_twl_word(driver + 0x44) - base != nrio_v2_bin_size ||
+        xulu_twl_word(driver + 0x5c) - base > span) return false;
+    for (u32 off = 0; off + 12 <= size; off += 4) {
+        u8 *slot = image + off;
+        if (*slot != *driver || memcmp(slot, driver, 12)) continue;
+        if (size - off < span || slot[15] < 14) return false;
+        u32 address = xulu_twl_word(slot + 0x40);
+        if (!address) address = xulu_twl_word(slot + 0x68) - 0x80;
+        if (address != target + off) return false;
+        u8 capacity = slot[15];
+        memcpy(slot, driver, nrio_v2_bin_size);
+        memset(slot + nrio_v2_bin_size, 0, span - nrio_v2_bin_size);
+        slot[15] = capacity;
+        for (unsigned i = 0x40; i < 0x80; i += 4) {
+            if (i == 0x60 || i == 0x64) continue; // ID and features
+            u32 ptr = xulu_twl_word(driver + i) - base + address;
+            memcpy(slot + i, &ptr, sizeof(ptr));
+        }
+        return true;
+    }
+    return true; // No DLDI slot needed for self-contained homebrew.
+}
 
 extern void xulu_twl_enter_passme(void) __attribute__((noreturn));
 

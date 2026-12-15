@@ -82,7 +82,7 @@ CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 CPPFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
 SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 PNGFILES := $(foreach dir,$(GRAPHICS),$(notdir $(wildcard $(dir)/*.png)))
-BINFILES := load.bin $(if $(XULUMENU_DIR),xulu_native.bin) soundbank.bin
+BINFILES := load.bin $(if $(XULUMENU_DIR),xulu_native.bin nrio_v2.bin) soundbank.bin
 
 ifneq ($(strip $(XULUMENU_DIR)),)
 export XULU_NRIO := $(patsubst $(XULU_ARM9)/nrio-driver/%.c,nrio/%.o,\
